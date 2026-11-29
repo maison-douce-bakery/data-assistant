@@ -1,0 +1,43 @@
+name: image
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs the agent's unit tests, then builds its image.
+  build:
+    name: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: test the agent
+        run: docker build --target test -t bakery-agent:test agent
+
+      - name: build the agent image
+        run: docker build -t bakery-agent:ci agent
+
+  # Only main pushes an image; a PR's build is already covered by the build job above.
+  image-agent:
+    needs: build
+    if: github.event_name != 'pull_request'
+    uses: maison-douce-bakery/platform-ci-workflows/.github/workflows/docker-build-push.yml@7beee702a116f27e5db8855c6082cf35cb2fb949 # docker-build-push/v1.1.0
+    with:
+      ecr_repository: mdb/bakery-agent
+      context: agent
+      dockerfile: agent/Dockerfile
+      role_arn: ${{ vars.AWS_CI_PUSH_ROLE_ARN }}
+      aws_region: ${{ vars.AWS_REGION }}
+    secrets:
+      aws_access_key_id: ${{ secrets.AWS_CI_PUSH_ACCESS_KEY_ID }}
+      aws_secret_access_key: ${{ secrets.AWS_CI_PUSH_SECRET_ACCESS_KEY }}
