@@ -150,6 +150,17 @@ class MessageIdentityTests(unittest.TestCase):
         recorder.align(SimpleNamespace(result=[result]))
         self.assertEqual(result.id, f"{LC_ID_PREFIX}-{run_id}")
 
+    def test_provider_stream_id_is_kept_when_a_run_identity_exists(self):
+        from types import SimpleNamespace
+        run_id = uuid4()
+        recorder = _StreamIdentity()
+        recorder.on_chat_model_start({}, [], run_id=run_id)
+        recorder.on_llm_new_token("Hi", chunk=SimpleNamespace(message=AIMessageChunk(content="Hi", id="resp_abc")))
+        recorder.on_llm_new_token("!", chunk=SimpleNamespace(message=AIMessageChunk(content="!", id="resp_abc")))
+        result = AIMessage(content="Hi!", id="resp_abc")
+        recorder.align(SimpleNamespace(result=[result]))
+        self.assertEqual(result.id, "resp_abc")
+
     def test_backend_tool_result_has_stable_wire_id(self):
         result = ToolMessage(content="Verified data", id="server-generated-id", tool_call_id="call-1")
         normalized = StreamMessageIdentityMiddleware._tool_result(result)

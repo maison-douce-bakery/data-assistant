@@ -11,6 +11,7 @@ class _StreamIdentity(BaseCallbackHandler):
 
     def __init__(self):
         self.first_chunk = None
+        self.stream_id = None
         self.run_message_id = None
 
     def on_chat_model_start(self, serialized, messages, *, run_id, **kwargs):
@@ -21,11 +22,14 @@ class _StreamIdentity(BaseCallbackHandler):
     def on_llm_new_token(self, token, *, chunk=None, **kwargs):
         if self.first_chunk is None and chunk is not None:
             self.first_chunk = chunk.message
+        # The stream names the message after the first chunk id it sees (OpenAI Responses chunks carry the response id).
+        # Read it when the chunk arrives: the provider can change it at completion.
+        if self.stream_id is None and chunk is not None and chunk.message.id:
+            self.stream_id = chunk.message.id
 
     def align(self, response):
-        # The provider can mutate the initial chunk's ID too at completion.
-        # LangChain's run identity stays stable throughout the stream.
-        message_id = self.run_message_id or (self.first_chunk.id if self.first_chunk is not None else None)
+        # Use the id the stream already used; chunks without one get LangChain's run identity.
+        message_id = self.stream_id or self.run_message_id or (self.first_chunk.id if self.first_chunk is not None else None)
         if message_id:
             for message in response.result:
                 if isinstance(message, AIMessage):
