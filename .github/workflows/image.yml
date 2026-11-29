@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  # Runs the agent's unit tests, then builds its image.
+  # Runs the agent's unit tests and the UI type check, then builds both images.
   build:
     name: build
     runs-on: ubuntu-24.04-arm
@@ -27,6 +27,12 @@ jobs:
       - name: build the agent image
         run: docker build -t bakery-agent:ci agent
 
+      - name: type check the UI
+        run: docker build --target typecheck -t assistant-ui:typecheck ui
+
+      - name: build the UI image
+        run: docker build -t assistant-ui:ci ui
+
   # Only main pushes an image; a PR's build is already covered by the build job above.
   image-agent:
     needs: build
@@ -36,6 +42,20 @@ jobs:
       ecr_repository: mdb/bakery-agent
       context: agent
       dockerfile: agent/Dockerfile
+      role_arn: ${{ vars.AWS_CI_PUSH_ROLE_ARN }}
+      aws_region: ${{ vars.AWS_REGION }}
+    secrets:
+      aws_access_key_id: ${{ secrets.AWS_CI_PUSH_ACCESS_KEY_ID }}
+      aws_secret_access_key: ${{ secrets.AWS_CI_PUSH_SECRET_ACCESS_KEY }}
+
+  image-ui:
+    needs: build
+    if: github.event_name != 'pull_request'
+    uses: maison-douce-bakery/platform-ci-workflows/.github/workflows/docker-build-push.yml@7beee702a116f27e5db8855c6082cf35cb2fb949 # docker-build-push/v1.1.0
+    with:
+      ecr_repository: mdb/assistant-ui
+      context: ui
+      dockerfile: ui/Dockerfile
       role_arn: ${{ vars.AWS_CI_PUSH_ROLE_ARN }}
       aws_region: ${{ vars.AWS_REGION }}
     secrets:
