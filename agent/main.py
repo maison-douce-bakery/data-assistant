@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -20,6 +21,8 @@ from langgraph.checkpoint.memory import InMemorySaver
 from frontend_tools import FrontendToolsMiddleware
 from message_identity import StreamMessageIdentityMiddleware
 
+logger = logging.getLogger("bakery_agent")
+
 
 def load_skill_instructions() -> str:
     sections: list[str] = []
@@ -29,6 +32,23 @@ def load_skill_instructions() -> str:
         instructions = parts[2].strip() if len(parts) == 3 else text.strip()
         sections.append(f"## {skill_file.parent.name}\n{instructions}")
     return "\n\n".join(sections)
+
+
+# The read tools of Marmot's MCP server. Its write tools (documentation, tags, owners) and its SQL tools are left out:
+# the agent only reads the catalogue, and numbers come from the reports and Cube.
+MARMOT_READ_TOOLS = (
+    "discover_data",
+    "find_ownership",
+    "lookup_term",
+    "explore_data_products",
+    "explore_teams",
+    "trace_lineage",
+)
+
+
+def allowed_marmot_tools() -> set[str]:
+    configured = os.getenv("MARMOT_MCP_TOOLS", "")
+    return {name.strip() for name in configured.split(",") if name.strip()} or set(MARMOT_READ_TOOLS)
 
 
 def mcp_config() -> dict[str, dict[str, Any]]:
@@ -48,27 +68,49 @@ def mcp_config() -> dict[str, dict[str, Any]]:
     return servers
 
 
-async def load_mcp_tools() -> tuple[MultiServerMCPClient, list[Any]]:
-    attempts = int(os.getenv("MCP_DISCOVERY_ATTEMPTS", "20"))
-    delay_seconds = float(os.getenv("MCP_DISCOVERY_DELAY_SECONDS", "2"))
-    last_error: Exception | None = None
+# Servers the agent can do without: the answers still come from the reports and Cube.
+OPTIONAL_SERVERS = {"bakery_marmot"}
+OPTIONAL_DISCOVERY_ATTEMPTS = 10
 
+
+async def discover_tools(client: MultiServerMCPClient, server: str, attempts: int, delay_seconds: float) -> list[Any]:
+    last_error: Exception | None = None
     for attempt in range(1, attempts + 1):
-        client = MultiServerMCPClient(mcp_config())
         try:
-            tools = await client.get_tools()
-            # Marmot's native query tools are intentionally not exposed to the agent:
-            # the semantic layer stays its governed query path.
-            excluded = {"query_data", "list_queryable_sources"} | {
-                name.strip() for name in os.getenv("MARMOT_MCP_EXCLUDE_TOOLS", "").split(",") if name.strip()
-            }
-            return client, [tool for tool in tools if getattr(tool, "name", "") not in excluded]
+            return await client.get_tools(server_name=server)
         except Exception as exc:  # services can still be starting
             last_error = exc
             if attempt < attempts:
                 await asyncio.sleep(delay_seconds)
+    raise RuntimeError(f"Could not discover the tools of {server} after {attempts} attempts") from last_error
 
-    raise RuntimeError(f"Could not discover Bakery MCP tools after {attempts} attempts") from last_error
+
+async def load_mcp_tools() -> tuple[MultiServerMCPClient, list[Any], set[str]]:
+    """Tools of every configured server and the servers they came from. Only optional servers may be missing."""
+    attempts = int(os.getenv("MCP_DISCOVERY_ATTEMPTS", "20"))
+    delay_seconds = float(os.getenv("MCP_DISCOVERY_DELAY_SECONDS", "2"))
+    config = mcp_config()
+    client = MultiServerMCPClient(config)
+    tools: list[Any] = []
+    loaded: set[str] = set()
+
+    for server in config:
+        optional = server in OPTIONAL_SERVERS
+        try:
+            server_tools = await discover_tools(
+                client, server, min(attempts, OPTIONAL_DISCOVERY_ATTEMPTS) if optional else attempts, delay_seconds
+            )
+        except RuntimeError:
+            if not optional:
+                raise
+            logger.warning("%s is unavailable: continuing without it", server, exc_info=True)
+            continue
+        if server == "bakery_marmot":
+            allowed = allowed_marmot_tools()
+            server_tools = [tool for tool in server_tools if getattr(tool, "name", "") in allowed]
+        tools += server_tools
+        loaded.add(server)
+    return client, tools, loaded
 
 
 BASE_PROMPT = """
@@ -78,17 +120,27 @@ operational exceptions. Answer in the user's language.
 Today is {today} in Asia/Ho_Chi_Minh.
 """.strip()
 
+REPORTS_PROMPT = """
+Answer in this order.
+1. Reports first. The DBHub tools (list_branches and the get_* reports) hold the vetted SQL of the business. When
+   a question fits one, use it and only supply its parameters: dates are inclusive YYYY-MM-DD, branch_id comes from
+   list_branches (0 means all branches). Read each tool's description for what it covers and what it does not.
+2. Cube second. Only when no report fits, query Cube: call inspect_cube_model for the exact member names, then
+   run_cube_query. Prefer a measure over adding up returned rows.
+Do not mix numbers from a report and from a Cube query in one total unless both use the same definition.
+""".strip()
+
 CUBE_PROMPT = """
-Data comes from Cube's semantic layer; each cube is one table. Cubes named like the
-application's tables (for example sales, sale_items) hold operational data. Cubes named
-dim_*, fct_*, rpt_* and bridge_* are the analytics marts. Every column is a dimension and
-every cube has a count measure; there are no other measures yet, so totals, averages and
-ratios come from the rows a query returns, and only when the result is complete: state
-when a row limit cut it. Call inspect_cube_model before the first query to get exact member
-names; unknown names are rejected. Prefer the marts for management questions: dim_* describe
-entities (some are versioned with valid_from and valid_to, so join facts as of the event time),
-fct_* hold one row per event or line, rpt_* are ready-made daily or current-state reports
-(inventory and procurement reports are the current state, not history).
+Cube is the semantic layer; each cube is one table. Cubes named like the application's tables (for example sales,
+sale_items) hold operational data. Cubes named dim_*, fct_*, rpt_* and bridge_* are the analytics marts. Prefer
+the marts for management questions: dim_* describe entities (some are versioned with valid_from and valid_to, so
+join facts as of the event time), fct_* hold one row per event or line, rpt_* are ready-made daily or current-state
+reports (inventory and procurement reports are the current state, not history).
+The sales cubes (fct_sales, fct_sale_items, fct_payments, fct_returns) have business measures and are joined to the
+dim_* cubes: ask for a measure grouped by a dimension of a joined cube instead of adding up rows. Their revenue
+measures already count sold receipts only. Every other cube has only a count measure and its columns as dimensions:
+there, totals come from the rows a query returns, and only when the result is complete, so state when a row limit
+cut it. Call inspect_cube_model before the first query to get the exact member names; unknown names are rejected.
 """.strip()
 
 MARMOT_PROMPT = """
@@ -99,12 +151,6 @@ ownership. For business questions, consult the relevant Marmot knowledge to unde
 the question and establish its meaning before planning calculations or interpreting results.
 Reuse catalog knowledge already retrieved in the conversation when it is sufficient. If
 information is missing or ambiguous, state the gap and make any assumptions explicit.
-""".strip()
-
-DBHUB_PROMPT = """
-For questions that structured Cube queries cannot express, DBHub's read-only execute_sql
-and search_objects query the same cubes as tables through Cube's SQL API, with a cap of
-1000 rows.
 """.strip()
 
 CLOSING_PROMPT = """
@@ -121,9 +167,9 @@ def build_system_prompt(servers: set[str], today: str) -> str:
     sections = [BASE_PROMPT.format(today=today)]
     if "bakery_marmot" in servers:
         sections.append(MARMOT_PROMPT)
-    sections.append(CUBE_PROMPT)
     if "bakery_dbhub" in servers:
-        sections.append(DBHUB_PROMPT)
+        sections.append(REPORTS_PROMPT)
+    sections.append(CUBE_PROMPT)
     sections.append(CLOSING_PROMPT)
     skills = load_skill_instructions()
     if skills:
@@ -133,10 +179,10 @@ def build_system_prompt(servers: set[str], today: str) -> str:
 
 async def build_graph() -> tuple[Any, list[str]]:
     global MCP_CLIENT
-    MCP_CLIENT, mcp_tools = await load_mcp_tools()
+    MCP_CLIENT, mcp_tools, servers = await load_mcp_tools()
 
     today = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date().isoformat()
-    system_prompt = build_system_prompt(set(mcp_config()), today)
+    system_prompt = build_system_prompt(servers, today)
 
     model = ChatOpenAI(
         model=os.environ["BAKERY_AGENT_MODEL"],
@@ -165,7 +211,7 @@ async def lifespan(app: FastAPI):
         app=app,
         agent=LangGraphAgent(
             name="bakery_analyst",
-            description="Analyzes governed bakery operations data through Cube, and Marmot and DBHub when configured.",
+            description="Answers bakery management questions from fixed reports (DBHub) first, then Cube, with the Marmot catalogue for meaning.",
             graph=graph,
             config={"recursion_limit": 150},
             emit_raw_events=False,
