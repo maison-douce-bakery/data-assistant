@@ -36,6 +36,14 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "@ag-ui/*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "@assistant-ui/*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "assistant-stream"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "@perspective-dev/*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: pip
     directories:
       - "/agent"
@@ -48,3 +56,11 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "fastapi"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "starlette"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "sse-starlette"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "uvicorn"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
