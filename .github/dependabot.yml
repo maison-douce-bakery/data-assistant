@@ -61,5 +61,11 @@ updates:
       - dependency-name: "starlette"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "sse-starlette"
+      - dependency-name: "langchain"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "langchain-core"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "langchain-openai"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "uvicorn"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
