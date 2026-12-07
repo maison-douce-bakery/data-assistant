@@ -3,6 +3,7 @@ import os
 import sys
 import unittest
 from pathlib import Path
+from typing import ClassVar
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -36,14 +37,14 @@ class FakeTool:
 class FakeClient:
     """Stands in for MultiServerMCPClient: every server offers the tools listed below."""
 
-    offered = {
+    offered: ClassVar = {
         "bakery_cube": ["inspect_cube_model", "run_cube_query"],
         "bakery_dbhub": ["list_branches", "get_sales_summary"],
         "bakery_marmot": ["discover_data", "trace_lineage", "update_documentation", "manage_tags", "query_data",
                           "a_tool_added_by_a_newer_marmot"],
     }
 
-    unavailable: set[str] = set()
+    unavailable: ClassVar[set[str]] = set()
 
     def __init__(self, config):
         self.config = config
@@ -55,7 +56,7 @@ class FakeClient:
 
 
 class ToolLoadingTests(unittest.IsolatedAsyncioTestCase):
-    env = {
+    env: ClassVar = {
         "CUBE_MCP_URL": "http://127.0.0.1:8001/mcp",
         "DBHUB_MCP_URL": "http://127.0.0.1:8081/mcp",
         "MARMOT_MCP_URL": "http://127.0.0.1:8080/api/v1/mcp",

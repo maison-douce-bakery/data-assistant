@@ -1,7 +1,6 @@
 """Bridge AG-UI browser tools into LangChain without executing them on the server."""
 
-from typing import Any
-from typing_extensions import NotRequired
+from typing import Any, NotRequired
 
 from langchain.agents import AgentState
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, hook_config
