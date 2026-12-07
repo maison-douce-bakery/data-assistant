@@ -12,7 +12,8 @@
     "predev": "node scripts/copy-perspective-assets.mjs",
     "prebuild": "node scripts/copy-perspective-assets.mjs",
     "test:regression": "node test/perspective-errors.mjs",
-    "test:cards": "node test/perspective-number-card.mjs"
+    "test:cards": "node test/perspective-number-card.mjs",
+    "lint": "eslint ."
   },
   "dependencies": {
     "@ag-ui/client": "0.0.59",
@@ -42,6 +43,8 @@
     "@types/node": "^24.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.4.6",
     "playwright": "1.64.0",
     "postcss": "8.5.30",
     "shadcn": "4.21.4",
