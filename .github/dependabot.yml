@@ -1,0 +1,36 @@
+# Monthly, one grouped pull request per ecosystem.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories:
+      - "/agent"
+      - "/ui"
+    schedule:
+      interval: monthly
+    groups:
+      docker:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directories:
+      - "/"
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directories:
+      - "/ui"
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directories:
+      - "/agent"
+    schedule:
+      interval: monthly
+    groups:
+      pip:
+        patterns: ["*"]
