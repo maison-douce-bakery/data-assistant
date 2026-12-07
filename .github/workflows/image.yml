@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  # Runs the agent's unit tests and the UI type check, then builds both images.
+  # Lints, runs the agent's unit tests and the UI type check, then builds both images.
   build:
     name: build
     runs-on: ubuntu-24.04-arm
@@ -33,7 +33,7 @@ jobs:
       - name: build the agent image
         run: docker build -t bakery-agent:ci agent
 
-      - name: type check the UI
+      - name: lint and type check the UI
         run: docker build --target typecheck -t assistant-ui:typecheck ui
 
       - name: build the UI image

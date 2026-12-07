@@ -8,8 +8,9 @@ WORKDIR /app
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY . .
 
-# Type checks the sources: docker build --target typecheck ui
+# Lints and type checks the sources: docker build --target typecheck ui
 FROM builder AS typecheck
+RUN npm run lint
 RUN npm run typecheck
 
 FROM builder AS build
