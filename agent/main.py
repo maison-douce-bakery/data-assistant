@@ -78,7 +78,7 @@ async def discover_tools(client: MultiServerMCPClient, server: str, attempts: in
     for attempt in range(1, attempts + 1):
         try:
             return await client.get_tools(server_name=server)
-        except Exception as exc:  # services can still be starting
+        except Exception as exc:  # noqa: BLE001 - services can still be starting
             last_error = exc
             if attempt < attempts:
                 await asyncio.sleep(delay_seconds)

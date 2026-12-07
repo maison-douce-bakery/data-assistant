@@ -2,8 +2,8 @@
 
 from langchain.agents.middleware import AgentMiddleware
 from langchain_core.callbacks import BaseCallbackHandler
-from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.language_models.chat_models import LC_ID_PREFIX
+from langchain_core.messages import AIMessage, ToolMessage
 
 
 class _StreamIdentity(BaseCallbackHandler):

@@ -1,8 +1,8 @@
 """AG-UI frontend-tool round trip without a model API key or external services."""
 import json
-from pathlib import Path
 import sys
 import unittest
+from pathlib import Path
 from uuid import uuid4
 
 from ag_ui.core import RunAgentInput, Tool
@@ -140,6 +140,7 @@ class FrontendToolTests(unittest.IsolatedAsyncioTestCase):
 class MessageIdentityTests(unittest.TestCase):
     def test_reasoning_chunk_without_id_uses_langchain_stream_identity(self):
         from types import SimpleNamespace
+
         from langchain_core.language_models.chat_models import LC_ID_PREFIX
         run_id = uuid4()
         recorder = _StreamIdentity()
