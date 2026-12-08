@@ -50,5 +50,8 @@
     "shadcn": "4.24.1",
     "tailwindcss": "4.3.5",
     "typescript": "^5.9.0"
+  },
+  "overrides": {
+    "zod": "$zod"
   }
 }
